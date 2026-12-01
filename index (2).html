@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pogoda z API Open-Meteo</title>
+<style>
+:root{--bg:#f2f6fb;--card:#fff;--tx:#14213d;--mu:#5a6785;--ac:#2f7cf6;--ac2:#f2643b;--wn:#fff4d6;--wnt:#7a5a00;--er:#fde6ea;--ert:#a4172f;--bd:#dbe3f0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1424;--card:#142038;--tx:#eaf0ff;--mu:#9fb0d3;--ac:#6ea8ff;--ac2:#ff8a62;--wn:#3b3210;--wnt:#ffd66b;--er:#401822;--ert:#ff9aac;--bd:#27375a}}
+:root[data-theme="dark"]{--bg:#0c1424;--card:#142038;--tx:#eaf0ff;--mu:#9fb0d3;--ac:#6ea8ff;--ac2:#ff8a62;--wn:#3b3210;--wnt:#ffd66b;--er:#401822;--ert:#ff9aac;--bd:#27375a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.w{max-width:900px;margin:auto;padding:18px 16px 40px}
+.top{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:clamp(1.5rem,6vw,2.1rem);margin:6px 0 2px}.sub{color:var(--mu);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px #0001}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 16px;align-items:end}
+label{font-size:13px;color:var(--mu);display:block}label output{color:var(--ac);font-weight:700}
+select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit}
+input[type=range]{width:100%;accent-color:var(--ac);height:28px}
+.chk{display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px;min-height:42px}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.st div{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:10px 12px}.st small{color:var(--mu);display:block;font-size:12px}.st b{font-size:1.3rem}
+canvas{width:100%;height:300px;display:block;touch-action:pan-y}
+#info{min-height:24px;color:var(--mu);font-size:14px;margin-top:6px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--bd);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:600}
+.ban{padding:12px 14px;border-radius:14px;margin-bottom:14px}.ban.er{background:var(--er);color:var(--ert)}.ban.wn{background:var(--wn);color:var(--wnt)}
+.ban button,.btn{margin:8px 8px 0 0;padding:8px 16px;border-radius:99px;border:0;background:var(--ac);color:#fff;font:600 14px inherit;cursor:pointer}
+.ban button.g{background:transparent;border:2px solid currentColor;color:inherit}
+.sp{display:inline-block;width:14px;height:14px;border:3px solid var(--bd);border-top-color:var(--ac);border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes r{to{transform:rotate(1turn)}}
+#th{background:none;border:1px solid var(--bd);color:var(--tx);border-radius:99px;padding:4px 10px;cursor:pointer}
+footer{color:var(--mu);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="w">
+<div class="top"><span style="color:var(--mu)">Przykład użycia API w przeglądarce</span><button id="th" aria-label="Zmień motyw">◐</button></div>
+<h1>Pogoda na żywo z Open-Meteo</h1>
+<p class="sub">Dane pobierane są bezpośrednio z publicznego API (bez klucza i bez serwera pośredniczącego), a potem filtrowane i rysowane w przeglądarce.</p>
+<div class="card"><div class="ctl">
+<label>Miasto<select id="city"></select></label>
+<label>Zakres<select id="rng"><option value="0,7">Najbliższe 7 dni</option><option value="0,16">Najbliższe 16 dni</option><option value="7,7" selected>7 dni wstecz + 7 do przodu</option><option value="14,0">Ostatnie 14 dni</option></select></label>
+<label>Wielkość<select id="met"><option value="temp">Temperatura (°C)</option><option value="rain">Opady (mm)</option><option value="wind">Wiatr maks. (km/h)</option></select></label>
+<label>Pokaż dni z temp. maks. ≥ <output id="to">-10</output> °C<input id="thr" type="range" min="-10" max="35" value="-10"></label>
+<label class="chk"><input id="ro" type="checkbox"> Tylko dni z opadem</label>
+</div></div>
+<div id="msg"></div>
+<div class="st" id="st"></div>
+<div class="card"><canvas id="cv"></canvas><div id="info">Najedź lub dotknij wykresu, aby zobaczyć wartości.</div></div>
+<div class="card tw"><table><thead><tr><th>Data</th><th>Maks. °C</th><th>Min. °C</th><th>Opad mm</th><th>Wiatr km/h</th></tr></thead><tbody id="tb"></tbody></table></div>
+<footer>Źródło: <a href="https://open-meteo.com" style="color:var(--ac)">open-meteo.com</a> · <span id="src"></span></footer>
+</div>
+<script>
+const $=s=>document.querySelector(s),css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const CITIES={'Wrocław':[51.11,17.04],'Warszawa':[52.23,21.01],'Kraków':[50.06,19.94],'Gdańsk':[54.35,18.65],'Poznań':[52.41,16.93],'Rzeszów':[50.04,21.99]};
+$('#city').innerHTML=Object.keys(CITIES).map(c=>`<option>${c}</option>`).join('');
+$('#th').onclick=()=>{const d=document.documentElement;d.dataset.theme=css('--bg')=='#0c1424'?'light':'dark';draw()};
+let data=[],rows=[],ctrl=null,live=false,pts=[];
+const fmt=d=>new Date(d+'T12:00').toLocaleDateString('pl-PL',{weekday:'short',day:'numeric',month:'numeric'});
+const n1=v=>v==null?'–':(Math.round(v*10)/10).toString().replace('.',',');
+function banner(cls,html){$('#msg').innerHTML=html?`<div class="ban ${cls}">${html}</div>`:''}
+async function load(){
+ if(ctrl)ctrl.abort();ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort('timeout'),9000);
+ const [lat,lon]=CITIES[$('#city').value],[past,fc]=$('#rng').value.split(',').map(Number);
+ banner('wn','<span class="sp"></span>Pobieram dane z API…');
+ const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=auto&past_days=${past}&forecast_days=${Math.max(fc,1)}`;
+ try{
+  const r=await fetch(url,{signal:ctrl.signal});
+  if(!r.ok)throw new Error('Serwer API odpowiedział kodem '+r.status+'.');
+  const j=await r.json();const d=j.daily;
+  if(!d||!Array.isArray(d.time)||!d.time.length)throw new Error('Odpowiedź API nie zawiera danych dziennych.');
+  data=d.time.map((t,i)=>({d:t,tmax:d.temperature_2m_max[i],tmin:d.temperature_2m_min[i],rain:d.precipitation_sum[i],wind:d.wind_speed_10m_max[i]})).filter(x=>x.tmax!=null);
+  if(!data.length)throw new Error('API zwróciło same puste wartości.');
+  if(fc==0)data=data.filter(x=>x.d<=new Date().toISOString().slice(0,10));
+  live=true;banner('','');$('#src').textContent='dane rzeczywiste, pobrane '+new Date().toLocaleTimeString('pl-PL');
+ }catch(e){
+  if(e.name=='AbortError'&&ctrl.signal.reason!='timeout')return;
+  const m=ctrl.signal.reason=='timeout'?'Przekroczono czas oczekiwania na odpowiedź API.':(e instanceof TypeError?'Nie udało się połączyć z API (brak internetu lub przeglądarka zablokowała żądanie).':e.message);
+  data=[];live=false;$('#src').textContent='brak danych';
+  banner('er',`<b>Błąd pobierania danych.</b> ${m}<br><button id="rt">Spróbuj ponownie</button><button class="g" id="dm">Pokaż dane przykładowe</button>`);
+  $('#rt').onclick=load;$('#dm').onclick=demo;
+ }finally{clearTimeout(to)}
+ render()}
+function demo(){const t0=new Date();const [past,fc]=$('#rng').value.split(',').map(Number);data=[];
+ for(let i=-past;i<Math.max(fc,past?0:1);i++){const x=new Date(t0);x.setDate(x.getDate()+i);const s=Math.sin(i/3);data.push({d:x.toISOString().slice(0,10),tmax:+(8+6*s).toFixed(1),tmin:+(2+5*s).toFixed(1),rain:Math.max(0,+(4*Math.sin(i*1.7)).toFixed(1)),wind:+(18+9*Math.cos(i/2)).toFixed(1)})}
+ banner('wn','<b>Tryb demonstracyjny:</b> to dane syntetyczne wygenerowane lokalnie, nie pomiary. <button id="rt">Spróbuj pobrać prawdziwe</button>');$('#rt').onclick=load;$('#src').textContent='dane przykładowe (syntetyczne)';render()}
+function render(){
+ const thr=+$('#thr').value,ro=$('#ro').checked;$('#to').textContent=thr;
+ rows=data.filter(r=>r.tmax>=thr&&(!ro||r.rain>0.1));
+ const a=k=>rows.map(r=>r[k]).filter(v=>v!=null),avg=v=>v.length?v.reduce((s,x)=>s+x,0)/v.length:null;
+ $('#st').innerHTML=rows.length?[['Dni w widoku',rows.length],['Średnia maks.',n1(avg(a('tmax')))+' °C'],['Najzimniej',n1(Math.min(...a('tmin')))+' °C'],['Suma opadów',n1(a('rain').reduce((s,x)=>s+x,0))+' mm']].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join(''):'';
+ $('#tb').innerHTML=rows.length?rows.map(r=>`<tr><td>${fmt(r.d)}</td><td>${n1(r.tmax)}</td><td>${n1(r.tmin)}</td><td>${n1(r.rain)}</td><td>${n1(r.wind)}</td></tr>`).join(''):`<tr><td colspan="5">${data.length?'Żaden dzień nie spełnia wybranych filtrów.':'Brak danych do wyświetlenia.'}</td></tr>`;
+ draw()}
+function draw(){
+ const c=$('#cv'),r=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;c.width=W*r;c.height=H*r;const x=c.getContext('2d');x.scale(r,r);x.clearRect(0,0,W,H);pts=[];
+ if(!rows.length){x.fillStyle=css('--mu');x.font='15px system-ui';x.textAlign='center';x.fillText(data.length?'Brak dni spełniających filtry':'Brak danych',W/2,H/2);return}
+ const m=$('#met').value,S={temp:[['tmax','--ac2'],['tmin','--ac']],rain:[['rain','--ac']],wind:[['wind','--ac']]}[m],bar=m=='rain';
+ let v=S.flatMap(s=>rows.map(q=>q[s[0]])).filter(z=>z!=null),lo=Math.min(...v),hi=Math.max(...v);if(bar)lo=0;if(hi==lo)hi=lo+1;const p=(hi-lo)*.1;if(!bar)lo-=p;hi+=p;
+ const L=42,R=10,T=10,B=28,pw=W-L-R,ph=H-T-B,n=rows.length,X=i=>L+(n==1?pw/2:i/(n-1)*pw),Y=z=>T+(1-(z-lo)/(hi-lo))*ph;
+ x.font='12px system-ui';x.textAlign='right';x.lineWidth=1;
+ for(let i=0;i<=4;i++){const z=lo+(hi-lo)*i/4,y=Y(z);x.strokeStyle=css('--bd');x.beginPath();x.moveTo(L,y);x.lineTo(W-R,y);x.stroke();x.fillStyle=css('--mu');x.fillText(Math.round(z*10)/10,L-6,y+4)}
+ x.textAlign='center';const st=Math.ceil(n/6);rows.forEach((q,i)=>{if(i%st==0){x.fillStyle=css('--mu');x.fillText(q.d.slice(8)+'.'+q.d.slice(5,7),X(i),H-8)}});
+ S.forEach(([k,col])=>{x.strokeStyle=x.fillStyle=css(col);
+  if(bar){const bw=Math.max(4,Math.min(34,pw/n*.6));rows.forEach((q,i)=>{if(q[k]!=null)x.fillRect(X(i)-bw/2,Y(q[k]),bw,Y(0)-Y(q[k]))})}
+  else{x.lineWidth=2.5;x.beginPath();let on=0;rows.forEach((q,i)=>{if(q[k]==null){on=0;return}on?x.lineTo(X(i),Y(q[k])):x.moveTo(X(i),Y(q[k]));on=1});x.stroke();rows.forEach((q,i)=>{if(q[k]!=null){x.beginPath();x.arc(X(i),Y(q[k]),3.5,0,7);x.fill()}})}});
+ pts=rows.map((q,i)=>X(i));
+ if(S.length==2){x.textAlign='left';x.fillStyle=css('--ac2');x.fillText('● maks.',L+6,T+12);x.fillStyle=css('--ac');x.fillText('● min.',L+64,T+12)}}
+function hov(e){if(!pts.length)return;const b=$('#cv').getBoundingClientRect(),px=e.clientX-b.left;let k=0;pts.forEach((p,i)=>{if(Math.abs(p-px)<Math.abs(pts[k]-px))k=i});const q=rows[k];
+ $('#info').innerHTML=`<b>${fmt(q.d)}</b>: maks. ${n1(q.tmax)} °C, min. ${n1(q.tmin)} °C, opad ${n1(q.rain)} mm, wiatr ${n1(q.wind)} km/h`}
+$('#cv').addEventListener('pointermove',hov);$('#cv').addEventListener('pointerdown',hov);
+['city','rng'].forEach(i=>$('#'+i).onchange=load);
+['met','thr','ro'].forEach(i=>$('#'+i).oninput=render);
+addEventListener('resize',draw);
+load();
+</script>
+</body>
+</html>
